@@ -34,7 +34,7 @@ Three Azure resources make up an AGC deployment.
 - Each AGC needs at least 256 addresses, so plan a `/24`. Several AGC resources can share one subnet sized in multiples of that. Don't reuse a classic Application Gateway subnet.
 - Each AGC has one association, in the same region as the AGC resource.
 
-**The frontend** is where clients connect. Azure gives it a name such as `<frontend>.fzXX.alb.azure.com`, and you point your own domain at it with a CNAME record. An AGC resource can have up to five frontends. In managed mode you don't create frontends in Azure at all: creating a Kubernetes `Gateway` creates one, as the next section shows.
+**The frontend** is where clients connect. Azure gives it a name such as `<frontend>.fzXX.alb.azure.com`, and you point your own domain at it with a CNAME record. It's an address, not a separate box in the path: requests sent to it are handled by the proxies, which apply the routing rules. An AGC resource can have up to five frontends. In managed mode you don't create frontends in Azure at all: creating a Kubernetes `Gateway` creates one, as the next section shows.
 
 AGC has two more parts. An optional **security policy** links an Azure WAF policy to AGC. The **ALB Controller** runs in your cluster as two pods: `alb-controller` turns Kubernetes resources into AGC configuration, and `alb-controller-bootstrap` manages the custom resource definitions (CRDs). The controller authenticates with a user-assigned managed identity that holds the *AppGw for Containers Configuration Manager* role. On AKS you can install it as a managed add-on, which also creates that identity. [AGC overview](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview) · [AGC components](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/application-gateway-for-containers-components) · [Known limits](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/migrate-to-application-gateway-for-containers)
 
@@ -146,8 +146,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    B(["Browser"]) ==>|"HTTPS"| FE["Frontend"]
-    FE ==> P["Managed proxy<br/>in your subnet"]
+    B(["Browser"]) ==>|"HTTPS to the<br/>frontend FQDN"| P["Managed proxy<br/>in your subnet"]
     P ==>|"pod IP"| Pods["orders pod"]
 
     classDef proxy fill:#16834b,stroke:#16834b,color:#fff
