@@ -55,7 +55,7 @@ In managed mode, the two Kubernetes resources look like this. The first creates 
 apiVersion: alb.networking.azure.io/v1
 kind: ApplicationLoadBalancer
 metadata:
-  name: alb-store
+  name: my-alb
   namespace: alb-infra
 spec:
   associations:
@@ -64,11 +64,11 @@ spec:
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: store-gateway
-  namespace: store
+  name: my-gateway
+  namespace: gateway-infra
   annotations:
     alb.networking.azure.io/alb-namespace: alb-infra
-    alb.networking.azure.io/alb-name: alb-store
+    alb.networking.azure.io/alb-name: my-alb
 spec:
   gatewayClassName: azure-alb-external
   listeners:
@@ -77,7 +77,7 @@ spec:
       protocol: HTTP
 ```
 
-In BYO mode, the `Gateway` instead carries an `alb.networking.azure.io/alb-id` annotation with the AGC resource ID, and names the existing frontend under `spec.addresses`. Because each managed `Gateway` uses one of the five frontends, share a `Gateway` across teams rather than creating one per application. [Deployment strategies](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview#deployment-strategies) · [Managed quickstart](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/quickstart-create-application-gateway-for-containers-managed-by-alb-controller) · [BYO quickstart](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/quickstart-create-application-gateway-for-containers-byo-deployment)
+In BYO mode, the `Gateway` instead carries an `alb.networking.azure.io/alb-id` annotation with the AGC resource ID, and names the existing frontend under `spec.addresses`. [Deployment strategies](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview#deployment-strategies) · [Managed quickstart](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/quickstart-create-application-gateway-for-containers-managed-by-alb-controller) · [BYO quickstart](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/quickstart-create-application-gateway-for-containers-byo-deployment)
 
 ## Kubernetes resources
 
