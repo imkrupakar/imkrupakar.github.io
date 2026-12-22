@@ -1,5 +1,5 @@
 ---
-title: "Azure Application Gateway for Containers, Part 1: How Ingress Works on AKS"
+title: "Application Gateway for Containers on AKS: How It Works and Why It Replaces AGIC"
 date: 2026-12-21 22:37:00 +0530
 categories: [Platform Engineering, Kubernetes]
 tags: [azure, aks, kubernetes, gateway-api, application-gateway-for-containers, networking]
@@ -10,9 +10,9 @@ media_subpath: /assets/img/posts/agc-part-1
 
 ## Introduction
 
-An online store runs two applications on Azure Kubernetes Service (AKS). One serves the product catalog and the other handles orders. Each has its own Kubernetes Service. Customers use one website, with `/catalog` going to the catalog and `/orders` going to the orders application.
+**Azure Application Gateway for Containers (AGC)** is Azure's managed service for bringing outside traffic into applications on Azure Kubernetes Service (AKS), known as *ingress*. It's a managed Layer 7 load balancer, which means it can read HTTP details such as the hostname and path to choose a backend. Azure runs the proxies, and teams define routing rules in Kubernetes. [Microsoft Community Hub · Application Gateway for Containers explained](https://techcommunity.microsoft.com/blog/appsonazureblog/rethinking-ingress-on-azure-application-gateway-for-containers-explained/4492277)
 
-**Azure Application Gateway for Containers (AGC)** provides the entry point for that incoming traffic, known as *ingress*. It's a managed Layer 7 load balancer, which means it can read HTTP details such as the hostname and path to choose a backend. Azure runs the proxies, and teams define routing rules in Kubernetes. [Microsoft Community Hub · Application Gateway for Containers explained](https://techcommunity.microsoft.com/blog/appsonazureblog/rethinking-ingress-on-azure-application-gateway-for-containers-explained/4492277)
+This article explains how AGC works: what it replaces, which Azure and Kubernetes resources make it up, and how configuration and requests reach your pods. As a running example, take an online store with two applications on AKS, one for the product catalog and one for orders. Customers use one website, with `/catalog` going to the catalog and `/orders` going to the orders application.
 
 ## Why not AGIC?
 
@@ -181,4 +181,4 @@ Suppose the orders Deployment scales from two pods to three.
 3. The AGC control plane applies that configuration to the managed proxies.
 4. After the new pod passes the gateway's health checks, it becomes eligible to receive requests. [Direct pod routing and endpoint discovery](https://techcommunity.microsoft.com/blog/appsonazureblog/after-ingress-nginx-migrating-to-application-gateway-for-containers/4503110) · [Backend health probes](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/custom-health-probe)
 
-In Part 2, we'll deploy the catalog and orders applications on AKS and connect them to a shared Gateway.
+In a follow-up article, we'll deploy the catalog and orders applications on AKS and connect them to a shared Gateway.
