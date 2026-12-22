@@ -10,7 +10,7 @@ media_subpath: /assets/img/posts/agc-part-1
 
 ## Introduction
 
-**Azure Application Gateway for Containers (AGC)** is Azure's managed service for bringing outside traffic into applications on Azure Kubernetes Service (AKS), known as *ingress*. It's a managed Layer 7 load balancer, which means it can read HTTP details such as the hostname and path to choose a backend. Azure runs the proxies, and teams define routing rules in Kubernetes. [Microsoft Community Hub · Application Gateway for Containers explained](https://techcommunity.microsoft.com/blog/appsonazureblog/rethinking-ingress-on-azure-application-gateway-for-containers-explained/4492277)
+**Azure Application Gateway for Containers (AGC)** is a managed Layer 7 load balancer that routes client HTTP(S) requests to applications on Azure Kubernetes Service (AKS). In Kubernetes terms, it handles *ingress*: getting requests from users and systems outside the cluster to the right pods. Layer 7 means it reads HTTP details such as the hostname and path to choose a backend. Azure runs the proxies, and teams define the routing rules in Kubernetes. [Microsoft Community Hub · Application Gateway for Containers explained](https://techcommunity.microsoft.com/blog/appsonazureblog/rethinking-ingress-on-azure-application-gateway-for-containers-explained/4492277)
 
 This article explains how AGC works: what it replaces, which Azure and Kubernetes resources make it up, and how configuration and requests reach your pods. As a running example, take an online store with two applications on AKS, one for the product catalog and one for orders. Customers use one website, with `/catalog` going to the catalog and `/orders` going to the orders application.
 
