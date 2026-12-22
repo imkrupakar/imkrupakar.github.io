@@ -180,5 +180,3 @@ Suppose the orders Deployment scales from two pods to three.
 2. The ALB Controller detects the change and sends the updated backend configuration to `<unique-id>.alb.azure.com:443`. There's no Application Gateway resource to rewrite, as there is with AGIC.
 3. The AGC control plane applies that configuration to the managed proxies.
 4. After the new pod passes the gateway's health checks, it becomes eligible to receive requests. [Direct pod routing and endpoint discovery](https://techcommunity.microsoft.com/blog/appsonazureblog/after-ingress-nginx-migrating-to-application-gateway-for-containers/4503110) · [Backend health probes](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/custom-health-probe)
-
-In a follow-up article, we'll deploy the catalog and orders applications on AKS and connect them to a shared Gateway.
