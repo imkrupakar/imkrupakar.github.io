@@ -20,28 +20,27 @@ Before AGC, the Azure-native option was the **Application Gateway Ingress Contro
 - **Every pod change becomes a gateway update.** Backend pools hold pod IPs, so when pods are added, removed or replaced, AGIC issues a `PUT` to the Application Gateway. Microsoft's own guidance warns that these updates can repeatedly disconnect WebSocket sessions during routine cluster operations, such as rollouts and scaling.
 - **The controller owns the gateway.** Once AGIC is linked to an Application Gateway, it controls nearly all of its configuration. Changes made in the portal or with Terraform are eventually overwritten, so platform and application settings end up competing for the same resource.
 
-AGC splits these concerns. Azure resources are managed through ARM, but routes and pod endpoints go to a dedicated AGC configuration API, and the proxies themselves are run by Azure. AGC also adds Gateway API support, alongside Ingress. [Azure Well-Architected · Application Gateway](https://learn.microsoft.com/en-us/azure/well-architected/service-guides/azure-application-gateway#operational-excellence) · [Application Gateway FAQ](https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-faq#can-i-configure-application-gateway-directly-instead-of-using-ingress-controller) · [Migrate from AGIC](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/migrate-from-agic-to-application-gateway-for-containers)
+AGC works differently. Azure resources still go through ARM, but routes and pod endpoints go to a separate AGC configuration API, and Azure runs the proxies itself. AGC also supports the Gateway API as well as Ingress. [Azure Well-Architected · Application Gateway](https://learn.microsoft.com/en-us/azure/well-architected/service-guides/azure-application-gateway#operational-excellence) · [Application Gateway FAQ](https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-faq#can-i-configure-application-gateway-directly-instead-of-using-ingress-controller) · [Migrate from AGIC](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/migrate-from-agic-to-application-gateway-for-containers)
 
 ## How AGC is built
 
-Three Azure resources make up an AGC deployment. Each one answers a different question.
+Three Azure resources make up an AGC deployment.
 
-**The AGC resource: who runs the proxies?** Azure does. The AGC resource is the parent that the other parts hang off. Behind it, Microsoft runs a fleet of proxies outside your AKS nodes. You don't deploy, patch or size them. Azure autoscales them with traffic and spreads them across availability zones.
+**The AGC resource** is the top-level resource in Azure. The association, frontends and security policy are created under it. Behind it, Azure runs the proxies that carry your traffic. They run outside your AKS nodes, and you don't deploy, patch or size them. Azure scales them with traffic and spreads them across availability zones.
 
-**The association: how do the proxies reach your pods?** An association links AGC to a subnet that you delegate to it (`Microsoft.ServiceNetworking/trafficControllers`). Creating the association is what provisions the data plane and connects it to that subnet. In effect, the Azure-managed proxies are projected into your virtual network through it. This has practical consequences:
+**The association** is how the proxies reach your pods. It links AGC to a subnet that you delegate to it (`Microsoft.ServiceNetworking/trafficControllers`). Creating the association provisions the data plane and connects it to that subnet. Azure still runs the proxies, but their traffic to your pods comes from addresses in your subnet. A few things follow from that:
 
-- **Pods see traffic from the association subnet**, not from the client. The original client address is in the `X-Forwarded-For` header. Network policies should allow that subnet's range.
-- **The subnet needs room.** Each AGC needs at least 256 addresses, so plan a `/24`. Several AGC resources can share a subnet sized in multiples of that. Don't reuse a classic Application Gateway subnet.
-- **Your network rules apply.** For associations created since April 2026, network security groups (NSGs) on the subnet are enforced. They must allow inbound 80 and 443 and the `AzureLoadBalancer` service tag, and outbound traffic to the pod ranges so health probes keep working. User-defined routes are supported, but avoid sending return traffic along a different path.
-- **One association per AGC**, in the same region as the AGC resource.
+- Pods see requests coming from the association subnet, not from the client. The client's address is in the `X-Forwarded-For` header, and network policies need to allow the subnet's range.
+- Each AGC needs at least 256 addresses, so plan a `/24`. Several AGC resources can share one subnet sized in multiples of that. Don't reuse a classic Application Gateway subnet.
+- Each AGC has one association, in the same region as the AGC resource.
 
-**The frontend: where do clients connect?** A frontend is the client-facing entry point, with an Azure-generated name such as `<frontend>.fzXX.alb.azure.com`. You point your own domain at it with a CNAME record. An AGC resource can have up to five frontends. In managed mode, you don't create frontends in Azure at all: creating a Kubernetes `Gateway` creates one, as the next section shows.
+**The frontend** is where clients connect. Azure gives it a name such as `<frontend>.fzXX.alb.azure.com`, and you point your own domain at it with a CNAME record. An AGC resource can have up to five frontends. In managed mode you don't create frontends in Azure at all: creating a Kubernetes `Gateway` creates one, as the next section shows.
 
-Two more pieces complete the picture. An optional **security policy** links an Azure WAF policy to AGC. The **ALB Controller** runs in your cluster as two pods: `alb-controller` turns Kubernetes resources into AGC configuration, and `alb-controller-bootstrap` manages the custom resource definitions (CRDs). It authenticates with a user-assigned managed identity that holds the *AppGw for Containers Configuration Manager* role. On AKS you can install it as a managed add-on, which also creates that identity. [AGC overview](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview) · [AGC components](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/application-gateway-for-containers-components) · [Known limits](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/migrate-to-application-gateway-for-containers)
+AGC has two more parts. An optional **security policy** links an Azure WAF policy to AGC. The **ALB Controller** runs in your cluster as two pods: `alb-controller` turns Kubernetes resources into AGC configuration, and `alb-controller-bootstrap` manages the custom resource definitions (CRDs). The controller authenticates with a user-assigned managed identity that holds the *AppGw for Containers Configuration Manager* role. On AKS you can install it as a managed add-on, which also creates that identity. [AGC overview](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview) · [AGC components](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/application-gateway-for-containers-components) · [Known limits](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/migrate-to-application-gateway-for-containers)
 
 ## Two ways to deploy: managed or bring your own
 
-Who creates those Azure resources is a choice you make up front.
+You decide up front who creates those Azure resources.
 
 | | Managed by ALB Controller | Bring your own (BYO) |
 | --- | --- | --- |
@@ -81,26 +80,20 @@ In BYO mode, the `Gateway` instead carries an `alb.networking.azure.io/alb-id` a
 
 ## Kubernetes resources
 
-Day to day, teams configure AGC through Kubernetes objects. Some come from the Gateway API standard. The rest are AGC's own CRDs in the `alb.networking.azure.io/v1` API group.
+Day to day, teams configure AGC through Kubernetes objects. Some come from the Gateway API standard, and the rest are AGC's own CRDs in the `alb.networking.azure.io/v1` API group. These are the ones you'll use most:
 
 | Resource | Source | What it does |
 | --- | --- | --- |
 | `ApplicationLoadBalancer` | AGC | Managed mode only. Creates the AGC resource and its association to your subnet. |
 | `GatewayClass` | Gateway API | `azure-alb-external` for a public frontend, or `azure-alb-internal` for a private one (preview). Tells Kubernetes that the ALB Controller implements these Gateways. |
 | `Gateway` | Gateway API | Defines listeners (port, protocol, hostname, TLS certificate). Maps to one frontend. |
-| `HTTPRoute` / `GRPCRoute` | Gateway API | Matches requests by host, path, header, query or method and sends them to Services. Supports traffic splitting, rewrites and redirects. |
-| `ReferenceGrant` | Gateway API | Allows a route or Gateway to reference objects in another namespace, such as a certificate Secret. |
-| `FrontendTLSPolicy` | AGC | Sets the TLS policy for client connections and can require client certificates (frontend mTLS). |
-| `BackendTLSPolicy` | AGC | Configures TLS from the proxy to the pods, including SNI, trusted CA and an optional client certificate. |
+| `HTTPRoute` | Gateway API | Matches requests by host, path, header, query or method and sends them to Services. Supports traffic splitting, rewrites and redirects. |
 | `HealthCheckPolicy` | AGC | Overrides the default health probe: path, port, interval, thresholds and expected status codes. |
-| `RoutePolicy` | AGC | Sets per-route timeouts and session affinity. |
-| `BackendLoadBalancingPolicy` | AGC | Chooses the load-balancing strategy, such as round robin or least request, and slow start for new pods. |
 | `WebApplicationFirewallPolicy` | AGC | Applies an Azure WAF policy to a Gateway, listener or route. |
-| `IngressExtension` | AGC | Adds AGC features to the classic `Ingress` API, for teams not yet on Gateway API. |
 
-The policies attach to a Gateway, route or Service through a `targetRef`. This keeps the platform team's settings, such as TLS and WAF, separate from the routes that application teams write. [API specification](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/api-specification-kubernetes) · [Gateway API support](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview#gateway-api-support)
+AGC has more policies for TLS, timeouts, session affinity and load balancing, all listed in the API specification. Policies attach to a Gateway, route or Service through a `targetRef`, which keeps the platform team's settings, such as TLS and WAF, separate from the routes that application teams write. [API specification](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/api-specification-kubernetes) · [Gateway API support](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview#gateway-api-support)
 
-## Plane Breakdown
+## Plane breakdown
 
 | Plane | What it does | Who manages it | In AGC |
 | --- | --- | --- | --- |
@@ -110,7 +103,7 @@ The policies attach to a Gateway, route or Service through a `targetRef`. This k
 
 The ALB Controller is not in the request path. If it or the Azure control plane is briefly unavailable, the proxies keep serving traffic with the last configuration they received. [Reliability](https://learn.microsoft.com/en-us/azure/reliability/reliability-application-gateway-containers)
 
-## Communication Flow
+## Communication flow
 
 Two separate paths connect the cluster and Azure. Configuration flows from the cluster into Azure, and customer requests flow from Azure into the cluster.
 
@@ -161,9 +154,9 @@ flowchart LR
     class P proxy
 ```
 
-A customer opening `https://shop.example.com/orders/123` reaches the **frontend** through the CNAME record. A proxy terminates TLS, matches `/orders` and forwards the request directly to a healthy orders pod. The Service is used only to discover pods, so there's no extra hop through kube-proxy. The response returns through the proxy to the browser. Neither the ALB Controller nor ARM is involved.
+A customer opening `https://shop.example.com/orders/123` reaches the frontend through the CNAME record. A proxy terminates TLS, matches `/orders` and forwards the request directly to a healthy orders pod. The Service is used only to discover pods, so there's no extra hop through kube-proxy. The response returns through the proxy to the browser. Neither the ALB Controller nor ARM is involved.
 
-With **Azure CNI Overlay**, pods use a separate address range that the VNet can't normally reach. Azure extends the overlay routing domain to the AGC subnet, allowing the proxy to reach those pod addresses directly. [Container networking](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/container-networking)
+With **Azure CNI Overlay**, pods use a separate address range that the VNet can't normally reach. Azure extends the overlay routing domain to the AGC subnet, so the proxies can reach those pod addresses directly. [Container networking](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/container-networking)
 
 ## Endpoints
 
@@ -175,7 +168,7 @@ With **Azure CNI Overlay**, pods use a separate address range that the VNet can'
 
 If your cluster's outbound traffic is restricted, allow the first two. To find the configuration hostname for your gateway, open **Properties → Configuration endpoints** on the AGC resource in Azure. [Controller connectivity](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/application-gateway-for-containers-components#connectivity) · [Endpoint discovery](https://github.com/Azure/AKS/issues/5459)
 
-## Sequence of Events During a Pod Scale-Up
+## What happens when pods scale up
 
 Suppose the orders Deployment scales from two pods to three.
 
