@@ -110,7 +110,7 @@ Two separate paths connect the cluster and Azure. Configuration flows from the c
 
 ![Architecture of AGC on AKS. Request path: a client sends HTTPS to the frontend FQDN, the managed proxies in the delegated subnet receive it and forward to application pods by pod IP. Configuration path: the ALB Controller watches the Kubernetes API server, creates the AGC resource and frontends through Azure Resource Manager, and sends routes and pod IPs to the AGC configuration API, which distributes them to the proxies. In bring-your-own mode, Terraform or the CLI creates AGC through Resource Manager instead.](agc-architecture-light.svg){: .light w="861" h="770" }
 ![Architecture of AGC on AKS. Request path: a client sends HTTPS to the frontend FQDN, the managed proxies in the delegated subnet receive it and forward to application pods by pod IP. Configuration path: the ALB Controller watches the Kubernetes API server, creates the AGC resource and frontends through Azure Resource Manager, and sends routes and pod IPs to the AGC configuration API, which distributes them to the proxies. In bring-your-own mode, Terraform or the CLI creates AGC through Resource Manager instead.](agc-architecture-dark.svg){: .dark w="861" h="770" }
-_The full picture: requests in green, configuration in grey. The sections below follow each path step by step._
+_The full picture: requests in green, configuration in grey. The sections below follow each path step by step. [Open the interactive version]({{ '/assets/diagrams/agc-architecture.html' | relative_url }}){: target="_blank" rel="noopener" } to click any component for an explanation._
 
 ### Configuration path
 
